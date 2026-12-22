@@ -1,0 +1,733 @@
+
+const express = require("express");
+const cors = require("cors");
+const mysql = require("mysql2");
+const bcrypt = require("bcryptjs");
+require("dotenv").config();
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+// MySQL Connection
+const db = mysql.createConnection({
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+});
+
+db.connect((err) => {
+  if (err) {
+    console.error("MySQL Connection Failed:", err.message);
+    return;
+  }
+
+  console.log("MySQL Database Connected Successfully!");
+});
+
+// Test Route
+app.get("/", (req, res) => {
+  res.send("E-commerce Backend is Running!");
+});
+
+// Get All Products
+app.get("/api/products", (req, res) => {
+  const query = "SELECT * FROM products ORDER BY id ASC";
+
+  db.query(query, (err, results) => {
+    if (err) {
+      console.error("Products Fetch Error:", err.message);
+      return res.status(500).json({
+        message: "Unable to fetch products.",
+      });
+    }
+
+    res.status(200).json(results);
+  });
+});
+
+// Admin - Add New Product
+app.post("/api/products", (req, res) => {
+  const {
+    name,
+    description,
+    price,
+    image,
+    category,
+    stock
+  } = req.body;
+
+  if (!name || price === undefined || price === null) {
+    return res.status(400).json({
+      message: "Product name and price are required."
+    });
+  }
+
+  const productPrice = Number(price);
+  const productStock = Number(stock ?? 0);
+
+  if (!Number.isFinite(productPrice) || productPrice < 0) {
+    return res.status(400).json({
+      message: "Please enter a valid product price."
+    });
+  }
+
+  if (!Number.isInteger(productStock) || productStock < 0) {
+    return res.status(400).json({
+      message: "Please enter valid stock quantity."
+    });
+  }
+
+  const query = `
+    INSERT INTO products
+    (name, description, price, image, category, stock)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `;
+
+  db.query(
+    query,
+    [
+      name.trim(),
+      description || null,
+      productPrice,
+      image || null,
+      category || null,
+      productStock
+    ],
+    (err, result) => {
+      if (err) {
+        console.error("Add Product Error:", err.message);
+
+        return res.status(500).json({
+          message: "Unable to add product."
+        });
+      }
+
+      res.status(201).json({
+        message: "Product added successfully!",
+        productId: result.insertId
+      });
+    }
+  );
+});
+
+// Admin - Update Existing Product
+app.put("/api/products/:id", (req, res) => {
+  const productId = Number(req.params.id);
+
+  const {
+    name,
+    description,
+    price,
+    image,
+    category,
+    stock
+  } = req.body;
+
+  if (!Number.isInteger(productId) || productId <= 0) {
+    return res.status(400).json({
+      message: "Invalid product ID."
+    });
+  }
+
+  if (!name || price === undefined || price === null) {
+    return res.status(400).json({
+      message: "Product name and price are required."
+    });
+  }
+
+  const productPrice = Number(price);
+  const productStock = Number(stock ?? 0);
+
+  if (!Number.isFinite(productPrice) || productPrice < 0) {
+    return res.status(400).json({
+      message: "Please enter a valid product price."
+    });
+  }
+
+  if (!Number.isInteger(productStock) || productStock < 0) {
+    return res.status(400).json({
+      message: "Please enter valid stock quantity."
+    });
+  }
+
+  const query = `
+    UPDATE products
+    SET name = ?,
+        description = ?,
+        price = ?,
+        image = ?,
+        category = ?,
+        stock = ?
+    WHERE id = ?
+  `;
+
+  db.query(
+    query,
+    [
+      name.trim(),
+      description || null,
+      productPrice,
+      image || null,
+      category || null,
+      productStock,
+      productId
+    ],
+    (err, result) => {
+      if (err) {
+        console.error("Update Product Error:", err.message);
+
+        return res.status(500).json({
+          message: "Unable to update product."
+        });
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          message: "Product not found."
+        });
+      }
+
+      res.status(200).json({
+        message: "Product updated successfully!"
+      });
+    }
+  );
+});
+
+// Delete Product API
+app.delete("/api/products/:id", (req, res) => {
+  const productId = Number(req.params.id);
+
+  if (!Number.isInteger(productId) || productId <= 0) {
+    return res.status(400).json({
+      message: "Invalid product ID."
+    });
+  }
+
+  const query = "DELETE FROM products WHERE id = ?";
+
+  db.query(query, [productId], (err, result) => {
+    if (err) {
+      return res.status(500).json({
+        message: "Error deleting product."
+      });
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Product not found."
+      });
+    }
+
+    res.json({
+      message: "Product deleted successfully!"
+    });
+  });
+});
+
+// Admin Dashboard Statistics API
+app.get("/api/admin/stats", (req, res) => {
+
+  const queries = {
+    products: "SELECT COUNT(*) AS totalProducts FROM products",
+    orders: "SELECT COUNT(*) AS totalOrders FROM orders",
+    users: "SELECT COUNT(*) AS totalUsers FROM users",
+    revenue: "SELECT COALESCE(SUM(grand_total), 0) AS totalRevenue FROM orders"
+  };
+
+  db.query(queries.products, (err, productResult) => {
+    if (err) {
+      return res.status(500).json({ message: "Products count failed." });
+    }
+
+    db.query(queries.orders, (err, orderResult) => {
+      if (err) {
+        return res.status(500).json({ message: "Orders count failed." });
+      }
+
+      db.query(queries.users, (err, userResult) => {
+        if (err) {
+          return res.status(500).json({ message: "Users count failed." });
+        }
+
+        db.query(queries.revenue, (err, revenueResult) => {
+          if (err) {
+            return res.status(500).json({ message: "Revenue calculation failed." });
+          }
+
+          res.status(200).json({
+            totalProducts: productResult[0].totalProducts,
+            totalOrders: orderResult[0].totalOrders,
+            totalUsers: userResult[0].totalUsers,
+            totalRevenue: revenueResult[0].totalRevenue
+          });
+        });
+      });
+    });
+  });
+});
+
+
+// User Registration API
+app.post("/api/register", async (req, res) => {
+  try {
+    const { name, email, mobile, password } = req.body;
+
+    if (!name || !email || !mobile || !password) {
+      return res.status(400).json({
+        message: "Please provide all required details.",
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        message: "Password must be at least 6 characters.",
+      });
+    }
+
+    if (!/^\d{10}$/.test(mobile)) {
+      return res.status(400).json({
+        message: "Please enter a valid 10-digit mobile number.",
+      });
+    }
+
+    const checkQuery = "SELECT id FROM users WHERE email = ?";
+
+    db.query(
+      checkQuery,
+      [email.trim().toLowerCase()],
+      async (err, results) => {
+        if (err) {
+          console.error("Registration Check Error:", err.message);
+          return res.status(500).json({
+            message: "Database error.",
+          });
+        }
+
+        if (results.length > 0) {
+          return res.status(409).json({
+            message: "Email already registered.",
+          });
+        }
+
+        try {
+          const hashedPassword = await bcrypt.hash(password, 10);
+
+          const insertQuery = `
+            INSERT INTO users
+            (full_name, email, mobile, password)
+            VALUES (?, ?, ?, ?)
+          `;
+
+          db.query(
+            insertQuery,
+            [
+              name.trim(),
+              email.trim().toLowerCase(),
+              mobile.trim(),
+              hashedPassword,
+            ],
+            (err, result) => {
+              if (err) {
+                console.error("Registration Insert Error:", err.message);
+                return res.status(500).json({
+                  message: "Registration failed.",
+                });
+              }
+
+              res.status(201).json({
+                message: "Registration successful!",
+                userId: result.insertId,
+              });
+            }
+          );
+        } catch (error) {
+          console.error("Password Hash Error:", error);
+          res.status(500).json({
+            message: "Something went wrong.",
+          });
+        }
+      }
+    );
+  } catch (error) {
+    console.error("Registration Error:", error);
+    res.status(500).json({
+      message: "Something went wrong.",
+    });
+  }
+});
+
+
+// User Login API
+app.post("/api/login", (req, res) => {
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).json({
+      message: "Please provide email and password.",
+    });
+  }
+
+  const query = `
+    SELECT id, full_name, email, password, role
+    FROM users
+    WHERE email = ?
+  `;
+
+  db.query(
+    query,
+    [email.trim().toLowerCase()],
+    async (err, results) => {
+      if (err) {
+        console.error("Login Database Error:", err.message);
+
+        return res.status(500).json({
+          message: "Database error.",
+        });
+      }
+
+      if (results.length === 0) {
+        return res.status(401).json({
+          message: "Invalid email or password.",
+        });
+      }
+
+      try {
+        const user = results[0];
+
+        const isPasswordValid = await bcrypt.compare(
+          password,
+          user.password
+        );
+
+        if (!isPasswordValid) {
+          return res.status(401).json({
+            message: "Invalid email or password.",
+          });
+        }
+
+        res.status(200).json({
+          message: "Login successful!",
+          user: {
+            id: user.id,
+            name: user.full_name,
+            email: user.email,
+            role: user.role,
+          },
+        });
+
+      } catch (error) {
+        console.error("Login Error:", error);
+
+        res.status(500).json({
+          message: "Something went wrong.",
+        });
+      }
+    }
+  );
+});
+
+// Existing Orders API
+app.post("/api/orders", (req, res) => {
+  const {
+    name,
+    mobile,
+    email,
+    address,
+    city,
+    state,
+    pincode,
+    items,
+    userId,
+  } = req.body;
+console.log("Backend received User ID:", userId);
+  if (!userId) {
+    return res.status(401).json({
+      message: "Please login before placing an order.",
+    });
+  }
+
+  if (!name || !mobile || !email || !address ||
+      !city || !state || !pincode ||
+      !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      message: "Please provide valid order details.",
+    });
+  }
+
+  if (!name || !mobile || !email || !address ||
+      !city || !state || !pincode ||
+      !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      message: "Please provide valid order details.",
+    });
+  }
+
+  const subtotal = items.reduce(
+    (total, item) => total + Number(item.price) * Number(item.quantity),
+    0
+  );
+
+  const shipping = subtotal >= 999 ? 0 : 50;
+  const grandTotal = subtotal + shipping;
+
+  const orderQuery = `
+  INSERT INTO orders
+  (user_id, customer_name, mobile, email, address, city, state,
+   pincode, subtotal, shipping, grand_total)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
+
+  db.beginTransaction((err) => {
+    if (err) {
+      return res.status(500).json({ message: "Transaction failed." });
+    }
+
+    db.query(
+      orderQuery,
+      [
+  userId,
+  name,
+  mobile,
+  email,
+  address,
+  city,
+  state,
+  pincode,
+  subtotal,
+  shipping,
+  grandTotal
+],
+      (err, result) => {
+        if (err) {
+          return db.rollback(() => {
+            res.status(500).json({ message: "Order creation failed." });
+          });
+        }
+
+        const orderId = result.insertId;
+
+        const itemValues = items.map((item) => [
+          orderId,
+          item.id,
+          item.name,
+          item.price,
+          item.quantity,
+          Number(item.price) * Number(item.quantity),
+        ]);
+
+        db.query(
+          `INSERT INTO order_items
+          (order_id, product_id, product_name, price, quantity, total)
+          VALUES ?`,
+          [itemValues],
+          (err) => {
+            if (err) {
+              return db.rollback(() => {
+                res.status(500).json({
+                  message: "Order items could not be saved.",
+                });
+              });
+            }
+
+            db.commit((err) => {
+              if (err) {
+                return db.rollback(() => {
+                  res.status(500).json({
+                    message: "Order could not be completed.",
+                  });
+                });
+              }
+
+              res.status(201).json({
+                message: "Order placed successfully!",
+                orderId,
+                grandTotal,
+              });
+            });
+          }
+        );
+      }
+    );
+  });
+});
+
+// Get Orders of Logged-in User
+
+// Get Orders of Logged-in User with Product Details
+app.get("/api/my-orders/:userId", (req, res) => {
+  const userId = Number(req.params.userId);
+
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({
+      message: "Invalid user ID.",
+    });
+  }
+
+  const query = `
+    SELECT
+      o.id AS order_id,
+      o.customer_name,
+o.mobile,
+o.email,
+o.address,
+o.city,
+o.state,
+o.pincode,
+o.subtotal,
+      o.shipping,
+      o.grand_total,
+o.order_date,
+o.status,
+
+oi.id AS order_item_id,
+      oi.product_id,
+      oi.product_name,
+      oi.price,
+      oi.quantity,
+      oi.total,
+
+      p.image AS product_image
+
+    FROM orders o
+
+    LEFT JOIN order_items oi
+      ON o.id = oi.order_id
+
+    LEFT JOIN products p
+      ON oi.product_id = p.id
+
+    WHERE o.user_id = ?
+
+    ORDER BY o.order_date DESC
+  `;
+
+  db.query(query, [userId], (err, results) => {
+    if (err) {
+      console.error("My Orders Fetch Error:", err.message);
+
+      return res.status(500).json({
+        message: "Unable to fetch orders.",
+      });
+    }
+
+    res.status(200).json(results);
+  });
+});
+// Get All Orders for Admin
+
+app.get("/api/orders", (req, res) => {
+  const query = `
+    SELECT
+      o.id AS order_id,
+      o.user_id,
+      o.customer_name,
+      o.mobile,
+      o.email,
+      o.address,
+      o.city,
+      o.state,
+      o.pincode,
+      o.subtotal,
+      o.shipping,
+      o.grand_total,
+      o.order_date,
+      o.status,
+
+      oi.id AS order_item_id,
+      oi.product_id,
+      oi.product_name,
+      oi.price,
+      oi.quantity,
+      oi.total,
+
+      p.image AS product_image
+
+    FROM orders o
+
+    LEFT JOIN order_items oi
+      ON o.id = oi.order_id
+
+    LEFT JOIN products p
+      ON oi.product_id = p.id
+
+    ORDER BY o.order_date DESC
+  `;
+
+  db.query(query, (err, results) => {
+    if (err) {
+      console.error("Admin Orders Fetch Error:", err.message);
+
+      return res.status(500).json({
+        message: "Unable to fetch all orders.",
+      });
+    }
+
+    res.status(200).json(results);
+  });
+});
+
+// Update Order Status (Admin)
+
+// Update Order Status (Admin)
+app.put("/api/orders/:orderId/status", (req, res) => {
+  const orderId = Number(req.params.orderId);
+  const { status } = req.body;
+
+  const allowedStatuses = [
+    "Processing",
+    "Confirmed",
+    "Shipped",
+    "Delivered",
+    "Cancelled"
+  ];
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return res.status(400).json({
+      message: "Invalid order ID."
+    });
+  }
+
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({
+      message: "Invalid order status."
+    });
+  }
+
+  const query = `
+    UPDATE orders
+    SET status = ?
+    WHERE id = ?
+  `;
+
+  db.query(query, [status, orderId], (err, result) => {
+    if (err) {
+      console.error("Order Status Update Error:", err.message);
+
+      return res.status(500).json({
+        message: "Unable to update order status."
+      });
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Order not found."
+      });
+    }
+
+    res.status(200).json({
+      message: "Order status updated successfully!",
+      status: status
+    });
+  });
+});
+
+// Start Server
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});

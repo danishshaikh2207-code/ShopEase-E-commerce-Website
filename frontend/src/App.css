@@ -1,0 +1,36 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background-color: #ffffff;
+  color: #222222;
+}
+.product-search {
+  max-width: 450px;
+  margin: 25px auto;
+}
+
+.product-search input {
+  width: 100%;
+  padding: 13px 18px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 15px;
+  outline: none;
+}
+
+.product-search input:focus {
+  border-color: #2563eb;
+}
+
+.no-products {
+  text-align: center;
+  padding: 30px;
+  color: #777;
+  font-size: 16px;
+}
