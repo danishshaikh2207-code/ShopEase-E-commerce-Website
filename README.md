@@ -26,7 +26,34 @@ ShopEase is a modern, responsive full-stack e-commerce web application built to 
 - Delete Products
 - Order Management
 - Update Order Status
+## 📸 Project Screenshots
 
+### 🏠 Home Page
+![Home Page](frontend/public/screenshots/01-home-page.png)
+
+### 🛍️ Product Listing & Wishlist
+![Product Listing](frontend/public/screenshots/02-product-listing-wishlist.png)
+
+### 🛒 Shopping Cart
+![Shopping Cart](frontend/public/screenshots/03-shopping-cart.png)
+
+### 👨‍💻 Admin Product Management
+![Admin Products](frontend/public/screenshots/04-admin-product-management.png)
+
+### 📦 Admin Order Management
+![Admin Orders](frontend/public/screenshots/05-admin-order-management.png)
+
+### 👕 Product Catalog
+![Product Catalog](frontend/public/screenshots/06-product-catalog.png)
+
+### 💳 Checkout Page
+![Checkout](frontend/public/screenshots/07-checkout.png)
+
+### ✅ Order Success
+![Order Success](frontend/public/screenshots/08-order-success.png)
+
+### 📋 My Orders & Tracking
+![My Orders](frontend/public/screenshots/09-my-orders-tracking.png)
 ## 💻 Tech Stack
 
 **Frontend**
