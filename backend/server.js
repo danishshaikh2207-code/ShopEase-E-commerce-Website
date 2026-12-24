@@ -9,7 +9,35 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+// Admin Authentication Middleware
+const verifyAdmin = (req, res, next) => {
+  const userId = Number(req.headers["user-id"]);
 
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(401).json({
+      message: "Please login first."
+    });
+  }
+
+  const query = "SELECT id, role FROM users WHERE id = ?";
+
+  db.query(query, [userId], (err, results) => {
+    if (err) {
+      return res.status(500).json({
+        message: "Authentication failed."
+      });
+    }
+
+    if (results.length === 0 || results[0].role !== "admin") {
+      return res.status(403).json({
+        message: "Access denied. Admin only."
+      });
+    }
+
+    req.admin = results[0];
+    next();
+  });
+};
 // MySQL Connection
 const db = mysql.createConnection({
   host: process.env.DB_HOST,
@@ -49,7 +77,7 @@ app.get("/api/products", (req, res) => {
 });
 
 // Admin - Add New Product
-app.post("/api/products", (req, res) => {
+app.post("/api/products", verifyAdmin, (req, res) => {
   const {
     name,
     description,
@@ -114,7 +142,7 @@ app.post("/api/products", (req, res) => {
 });
 
 // Admin - Update Existing Product
-app.put("/api/products/:id", (req, res) => {
+app.put("/api/products/:id", verifyAdmin, (req, res) => {
   const productId = Number(req.params.id);
 
   const {
@@ -198,7 +226,8 @@ app.put("/api/products/:id", (req, res) => {
 });
 
 // Delete Product API
-app.delete("/api/products/:id", (req, res) => {
+
+app.delete("/api/products/:id", verifyAdmin, (req, res) => {
   const productId = Number(req.params.id);
 
   if (!Number.isInteger(productId) || productId <= 0) {
@@ -211,6 +240,8 @@ app.delete("/api/products/:id", (req, res) => {
 
   db.query(query, [productId], (err, result) => {
     if (err) {
+      console.error("Delete Product Error:", err);
+
       return res.status(500).json({
         message: "Error deleting product."
       });
@@ -228,33 +259,39 @@ app.delete("/api/products/:id", (req, res) => {
   });
 });
 
+
 // Admin Dashboard Statistics API
-app.get("/api/admin/stats", (req, res) => {
+
+app.get("/api/admin/stats", verifyAdmin, (req, res) => {
 
   const queries = {
     products: "SELECT COUNT(*) AS totalProducts FROM products",
     orders: "SELECT COUNT(*) AS totalOrders FROM orders",
-    users: "SELECT COUNT(*) AS totalUsers FROM users",
+    users: "SELECT COUNT(*) AS totalUsers FROM users WHERE role = 'customer'",
     revenue: "SELECT COALESCE(SUM(grand_total), 0) AS totalRevenue FROM orders"
   };
 
   db.query(queries.products, (err, productResult) => {
     if (err) {
+      console.error(err);
       return res.status(500).json({ message: "Products count failed." });
     }
 
     db.query(queries.orders, (err, orderResult) => {
       if (err) {
+        console.error(err);
         return res.status(500).json({ message: "Orders count failed." });
       }
 
       db.query(queries.users, (err, userResult) => {
         if (err) {
+          console.error(err);
           return res.status(500).json({ message: "Users count failed." });
         }
 
         db.query(queries.revenue, (err, revenueResult) => {
           if (err) {
+            console.error(err);
             return res.status(500).json({ message: "Revenue calculation failed." });
           }
 
@@ -262,13 +299,14 @@ app.get("/api/admin/stats", (req, res) => {
             totalProducts: productResult[0].totalProducts,
             totalOrders: orderResult[0].totalOrders,
             totalUsers: userResult[0].totalUsers,
-            totalRevenue: revenueResult[0].totalRevenue
+            totalRevenue: Number(revenueResult[0].totalRevenue)
           });
         });
       });
     });
   });
 });
+
 
 
 // User Registration API
@@ -619,7 +657,7 @@ oi.id AS order_item_id,
 });
 // Get All Orders for Admin
 
-app.get("/api/orders", (req, res) => {
+app.get("/api/orders", verifyAdmin, (req, res) => {
   const query = `
     SELECT
       o.id AS order_id,
@@ -673,7 +711,7 @@ app.get("/api/orders", (req, res) => {
 // Update Order Status (Admin)
 
 // Update Order Status (Admin)
-app.put("/api/orders/:orderId/status", (req, res) => {
+app.put("/api/orders/:orderId/status", verifyAdmin, (req, res) => {
   const orderId = Number(req.params.orderId);
   const { status } = req.body;
 

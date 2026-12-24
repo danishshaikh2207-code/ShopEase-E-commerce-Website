@@ -84,39 +84,55 @@ const [productsError, setProductsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const response = await fetch(
-          "http://localhost:5000/api/admin/stats"
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to fetch dashboard statistics");
+  
+useEffect(() => {
+  const fetchStats = async () => {
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/admin/stats",
+        {
+          headers: {
+            "user-id": currentUser.id,
+          },
         }
+      );
 
-        const data = await response.json();
-
-        setStats(data);
-      } catch (err) {
-        console.error("Dashboard Error:", err);
-        setError("Unable to load dashboard statistics.");
-      } finally {
-        setLoading(false);
+      if (!response.ok) {
+        throw new Error("Failed to fetch dashboard statistics");
       }
-    };
 
-    fetchStats();
-  }, []);
+      const data = await response.json();
+
+      setStats(data);
+
+    } catch (err) {
+      console.error("Dashboard Error:", err);
+      setError("Unable to load dashboard statistics.");
+
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchStats();
+}, [currentUser.id]);
+
 
 const fetchProducts = async () => {
   try {
     setProductsLoading(true);
     setProductsError("");
 
-    const response = await fetch(
-      "http://localhost:5000/api/products"
-    );
+    
+const response = await fetch(
+  "http://localhost:5000/api/admin/stats",
+  {
+    headers: {
+      "user-id": currentUser.id,
+    },
+  }
+);
+
 
     if (!response.ok) {
       throw new Error("Failed to fetch products");
@@ -151,8 +167,9 @@ const handleUpdateProduct = async (e) => {
       {
         method: "PUT",
         headers: {
-          "Content-Type": "application/json",
-        },
+  "Content-Type": "application/json",
+  "user-id": currentUser.id,
+},
         body: JSON.stringify(editingProduct),
       }
     );
@@ -180,9 +197,10 @@ const handleAddProduct = async (e) => {
       "http://localhost:5000/api/products",
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+       headers: {
+  "Content-Type": "application/json",
+  "user-id": currentUser.id,
+},
         body: JSON.stringify(newProduct),
       }
     );
@@ -212,6 +230,7 @@ const handleAddProduct = async (e) => {
     alert(error.message);
   }
 };
+
 const handleDeleteProduct = async (productId) => {
   const confirmDelete = window.confirm(
     "Are you sure you want to delete this product?"
@@ -224,6 +243,9 @@ const handleDeleteProduct = async (productId) => {
       `http://localhost:5000/api/products/${productId}`,
       {
         method: "DELETE",
+        headers: {
+          "user-id": currentUser.id,
+        },
       }
     );
 
@@ -236,19 +258,26 @@ const handleDeleteProduct = async (productId) => {
     alert("Product deleted successfully!");
 
     fetchProducts();
+
   } catch (error) {
     console.error("Delete Error:", error);
     alert(error.message);
   }
 };
+
 const fetchAdminOrders = async () => {
   setOrdersLoading(true);
   setOrdersError("");
 
   try {
-    const response = await fetch(
-      "http://localhost:5000/api/orders"
-    );
+   const response = await fetch(
+  "http://localhost:5000/api/orders",
+  {
+    headers: {
+      "user-id": String(currentUser.id),
+    },
+  }
+);
 
     const data = await response.json();
 
@@ -294,7 +323,7 @@ const handleUpdateOrderStatus = async (orderId, status) => {
   }
 };
 useEffect(() => {
-  if (activeTab === "Orders") {
+  if (activeTab === "Orders" || activeTab === "Dashboard") {
     fetchAdminOrders();
   }
 }, [activeTab]);
@@ -304,6 +333,72 @@ useEffect(() => {
     { name: "Orders", icon: "🛒" },
     { name: "Users", icon: "👥" },
   ];
+
+// Monthly Revenue Analytics
+const uniqueAdminOrders = [
+  ...new Map(
+    adminOrders.map(order => [order.order_id, order])
+  ).values()
+];
+
+const monthlyAnalytics = Array.from({ length: 6 }, (_, i) => {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - (5 - i));
+
+  const monthOrders = uniqueAdminOrders.filter(order => {
+    if (!order.order_date) return false;
+
+    const orderDate = new Date(order.order_date);
+
+    return (
+      orderDate.getMonth() === date.getMonth() &&
+      orderDate.getFullYear() === date.getFullYear()
+    );
+  });
+
+  return {
+    month: date.toLocaleDateString("en-IN", {
+      month: "short"
+    }),
+    revenue: monthOrders.reduce(
+      (total, order) => total + Number(order.grand_total || 0),
+      0
+    ),
+    orders: monthOrders.length
+  };
+});
+
+const maxRevenue = Math.max(
+  ...monthlyAnalytics.map(item => item.revenue),
+  1
+);
+
+// Monthly Sales Growth Calculation
+
+const currentMonthAnalytics =
+  monthlyAnalytics[monthlyAnalytics.length - 1];
+
+const previousMonthAnalytics =
+  monthlyAnalytics[monthlyAnalytics.length - 2];
+
+const currentMonthRevenue = currentMonthAnalytics.revenue;
+const currentMonthOrders = currentMonthAnalytics.orders;
+
+const previousMonthRevenue = previousMonthAnalytics.revenue;
+
+const revenueGrowth =
+  previousMonthRevenue > 0
+    ? ((currentMonthRevenue - previousMonthRevenue) /
+        previousMonthRevenue) * 100
+    : null;
+
+const growthLabel =
+  revenueGrowth !== null
+    ? `${revenueGrowth > 0 ? "+" : ""}${revenueGrowth.toFixed(1)}%`
+    : currentMonthRevenue > 0
+      ? "New"
+      : "0%";
 
   return (
     <div className="admin-layout">
@@ -392,6 +487,129 @@ useEffect(() => {
                 Manage your ShopEase store from one place.
               </p>
             </div>
+
+{/* Monthly Sales Summary */}
+
+<div className="sales-summary">
+
+  <div className="sales-summary-card">
+    <span>💰</span>
+    <p>This Month Revenue</p>
+    <h2>
+      ₹{currentMonthRevenue.toLocaleString("en-IN")}
+    </h2>
+  </div>
+
+  <div className="sales-summary-card">
+    <span>🛒</span>
+    <p>This Month Orders</p>
+    <h2>{currentMonthOrders}</h2>
+  </div>
+
+  <div className="sales-summary-card">
+    <span>📈</span>
+    <p>Revenue Growth</p>
+    <h2>{growthLabel}</h2>
+    <small>Compared to previous month</small>
+  </div>
+
+</div>
+
+<div className="revenue-analytics">
+  <div className="analytics-header">
+    <div>
+      <h2>Revenue Analytics</h2>
+      <p>Monthly sales performance overview</p>
+    </div>
+    <span>Last 6 Months</span>
+  </div>
+
+  <div className="analytics-chart">
+    {monthlyAnalytics.map((item, index) => (
+      <div className="chart-column" key={index}>
+        <strong>
+          ₹{item.revenue.toLocaleString("en-IN")}
+        </strong>
+
+        <div className="chart-bar-area">
+          <div
+            className="chart-bar"
+            style={{
+              height: `${Math.max(
+                (item.revenue / maxRevenue) * 100,
+                2
+              )}%`
+            }}
+            title={`Revenue: ₹${item.revenue}`}
+          />
+        </div>
+
+        <b>{item.month}</b>
+        <small>{item.orders} Orders</small>
+      </div>
+    ))}
+  </div>
+</div>
+
+<div className="recent-orders-section">
+  <div className="recent-orders-header">
+    <div>
+      <h2>Recent Orders</h2>
+      <p>Latest customer orders from your store.</p>
+    </div>
+
+    <button onClick={() => setActiveTab("Orders")}>
+      View All Orders →
+    </button>
+  </div>
+
+  {ordersLoading ? (
+    <p>Loading recent orders...</p>
+  ) : ordersError ? (
+    <p>{ordersError}</p>
+  ) : adminOrders.length === 0 ? (
+    <p>No orders found yet.</p>
+  ) : (
+    <div className="recent-orders-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Order ID</th>
+            <th>Customer</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {[...new Map(adminOrders.map(order => [order.order_id, order])).values()]
+  .slice(0, 5)
+  .map((order) => (
+            <tr key={order.id}>
+              <td>#{order.order_id}</td>
+              <td>{order.customer_name}</td>
+              <td>
+                ₹{Number(order.grand_total).toLocaleString("en-IN")}
+              </td>
+              <td>
+  <span className={`order-status-badge ${(order.status || "Pending").toLowerCase().replace(/\s+/g, "-")}`}>
+    {order.status || "Pending"}
+  </span>
+</td>
+              <td>
+                {order.order_date
+                  ? new Date(order.order_date).toLocaleDateString("en-IN")
+                  : "N/A"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</div>
+
           </>
         )}
 
