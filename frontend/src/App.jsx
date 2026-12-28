@@ -124,8 +124,7 @@ const addToCart = (product) => {
       console.log("Sending User ID:", currentUser?.id);
       const result = await placeOrder(
   customer,
-  cartItems,
-  currentUser?.id
+  cartItems
 );
 setOrderDetails({
   ...result,

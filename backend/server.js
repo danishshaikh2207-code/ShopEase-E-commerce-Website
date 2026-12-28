@@ -3,40 +3,80 @@ const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2");
 const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
-// Admin Authentication Middleware
-const verifyAdmin = (req, res, next) => {
-  const userId = Number(req.headers["user-id"]);
+// JWT Authentication Middleware
 
-  if (!Number.isInteger(userId) || userId <= 0) {
+const verifyToken = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({
       message: "Please login first."
     });
   }
 
-  const query = "SELECT id, role FROM users WHERE id = ?";
+  const token = authHeader.split(" ")[1];
 
-  db.query(query, [userId], (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Authentication failed."
-      });
-    }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    if (results.length === 0 || results[0].role !== "admin") {
-      return res.status(403).json({
-        message: "Access denied. Admin only."
-      });
-    }
-
-    req.admin = results[0];
+    req.user = decoded;
     next();
-  });
+
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired token."
+    });
+  }
+};
+// Admin Authentication Middleware
+const verifyAdmin = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({
+      message: "Please login first."
+    });
+  }
+
+  const token = authHeader.split(" ")[1];
+
+  try {
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    const query = "SELECT id, role FROM users WHERE id = ?";
+
+    db.query(query, [decoded.id], (err, results) => {
+      if (err) {
+        return res.status(500).json({
+          message: "Authentication failed."
+        });
+      }
+
+      if (results.length === 0 || results[0].role !== "admin") {
+        return res.status(403).json({
+          message: "Access denied. Admin only."
+        });
+      }
+
+      req.admin = results[0];
+      next();
+    });
+
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired token."
+    });
+  }
 };
 // MySQL Connection
 const db = mysql.createConnection({
@@ -142,6 +182,8 @@ app.post("/api/products", verifyAdmin, (req, res) => {
 });
 
 // Admin - Update Existing Product
+
+// Admin - Update Existing Product
 app.put("/api/products/:id", verifyAdmin, (req, res) => {
   const productId = Number(req.params.id);
 
@@ -160,7 +202,13 @@ app.put("/api/products/:id", verifyAdmin, (req, res) => {
     });
   }
 
-  if (!name || price === undefined || price === null) {
+  // Validate product details
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    price === undefined ||
+    price === null
+  ) {
     return res.status(400).json({
       message: "Product name and price are required."
     });
@@ -225,22 +273,29 @@ app.put("/api/products/:id", verifyAdmin, (req, res) => {
   );
 });
 
+
+// Delete Product API
+
+
+
 // Delete Product API
 
 app.delete("/api/products/:id", verifyAdmin, (req, res) => {
   const productId = Number(req.params.id);
 
+  // Validate Product ID
   if (!Number.isInteger(productId) || productId <= 0) {
     return res.status(400).json({
       message: "Invalid product ID."
     });
   }
 
+  // Delete Product
   const query = "DELETE FROM products WHERE id = ?";
 
   db.query(query, [productId], (err, result) => {
     if (err) {
-      console.error("Delete Product Error:", err);
+      console.error("Delete Product Error:", err.message);
 
       return res.status(500).json({
         message: "Error deleting product."
@@ -253,11 +308,14 @@ app.delete("/api/products/:id", verifyAdmin, (req, res) => {
       });
     }
 
-    res.json({
+    return res.status(200).json({
       message: "Product deleted successfully!"
     });
   });
 });
+
+
+
 
 
 // Admin Dashboard Statistics API
@@ -447,15 +505,22 @@ app.post("/api/login", (req, res) => {
           });
         }
 
-        res.status(200).json({
-          message: "Login successful!",
-          user: {
-            id: user.id,
-            name: user.full_name,
-            email: user.email,
-            role: user.role,
-          },
-        });
+        const token = jwt.sign(
+  { id: user.id },
+  process.env.JWT_SECRET,
+  { expiresIn: "1d" }
+);
+
+res.status(200).json({
+  message: "Login successful!",
+  token,
+  user: {
+    id: user.id,
+    name: user.full_name,
+    email: user.email,
+    role: user.role,
+  },
+});
 
       } catch (error) {
         console.error("Login Error:", error);
@@ -469,7 +534,7 @@ app.post("/api/login", (req, res) => {
 });
 
 // Existing Orders API
-app.post("/api/orders", (req, res) => {
+app.post("/api/orders", verifyToken, (req, res) => {
   const {
     name,
     mobile,
@@ -478,15 +543,12 @@ app.post("/api/orders", (req, res) => {
     city,
     state,
     pincode,
-    items,
-    userId,
+        items,
   } = req.body;
-console.log("Backend received User ID:", userId);
-  if (!userId) {
-    return res.status(401).json({
-      message: "Please login before placing an order.",
-    });
-  }
+
+const userId = req.user.id;
+
+console.log("Backend verified User ID:", userId);
 
   if (!name || !mobile || !email || !address ||
       !city || !state || !pincode ||
@@ -596,72 +658,26 @@ console.log("Backend received User ID:", userId);
 // Get Orders of Logged-in User
 
 // Get Orders of Logged-in User with Product Details
-app.get("/api/my-orders/:userId", (req, res) => {
+
+app.get("/api/my-orders/:userId", verifyToken, (req, res) => {
   const userId = Number(req.params.userId);
 
   if (!Number.isInteger(userId) || userId <= 0) {
     return res.status(400).json({
-      message: "Invalid user ID.",
+      message: "Invalid user ID."
+    });
+  }
+
+  // Check whether the requested orders belong to logged-in user
+  if (userId !== Number(req.user.id)) {
+    return res.status(403).json({
+      message: "Access denied. You can only view your own orders."
     });
   }
 
   const query = `
     SELECT
       o.id AS order_id,
-      o.customer_name,
-o.mobile,
-o.email,
-o.address,
-o.city,
-o.state,
-o.pincode,
-o.subtotal,
-      o.shipping,
-      o.grand_total,
-o.order_date,
-o.status,
-
-oi.id AS order_item_id,
-      oi.product_id,
-      oi.product_name,
-      oi.price,
-      oi.quantity,
-      oi.total,
-
-      p.image AS product_image
-
-    FROM orders o
-
-    LEFT JOIN order_items oi
-      ON o.id = oi.order_id
-
-    LEFT JOIN products p
-      ON oi.product_id = p.id
-
-    WHERE o.user_id = ?
-
-    ORDER BY o.order_date DESC
-  `;
-
-  db.query(query, [userId], (err, results) => {
-    if (err) {
-      console.error("My Orders Fetch Error:", err.message);
-
-      return res.status(500).json({
-        message: "Unable to fetch orders.",
-      });
-    }
-
-    res.status(200).json(results);
-  });
-});
-// Get All Orders for Admin
-
-app.get("/api/orders", verifyAdmin, (req, res) => {
-  const query = `
-    SELECT
-      o.id AS order_id,
-      o.user_id,
       o.customer_name,
       o.mobile,
       o.email,
@@ -692,6 +708,57 @@ app.get("/api/orders", verifyAdmin, (req, res) => {
     LEFT JOIN products p
       ON oi.product_id = p.id
 
+    WHERE o.user_id = ?
+
+    ORDER BY o.order_date DESC
+  `;
+
+  db.query(query, [userId], (err, results) => {
+    if (err) {
+      console.error("My Orders Fetch Error:", err.message);
+
+      return res.status(500).json({
+        message: "Unable to fetch orders."
+      });
+    }
+
+    res.status(200).json(results);
+  });
+});
+
+// Get All Orders for Admin
+
+
+// Admin Orders API
+app.get("/api/orders", verifyAdmin, (req, res) => {
+  const query = `
+    SELECT
+      o.id AS order_id,
+      o.user_id,
+      o.customer_name,
+      o.mobile,
+      o.email,
+      o.address,
+      o.city,
+      o.state,
+      o.pincode,
+      o.subtotal,
+      o.shipping,
+      o.grand_total,
+      o.order_date,
+      o.status,
+      oi.id AS order_item_id,
+      oi.product_id,
+      oi.product_name,
+      oi.price,
+      oi.quantity,
+      oi.total,
+      p.image AS product_image
+    FROM orders o
+    LEFT JOIN order_items oi
+      ON o.id = oi.order_id
+    LEFT JOIN products p
+      ON oi.product_id = p.id
     ORDER BY o.order_date DESC
   `;
 
@@ -700,13 +767,14 @@ app.get("/api/orders", verifyAdmin, (req, res) => {
       console.error("Admin Orders Fetch Error:", err.message);
 
       return res.status(500).json({
-        message: "Unable to fetch all orders.",
+        message: "Unable to fetch all orders."
       });
     }
 
     res.status(200).json(results);
   });
 });
+
 
 // Update Order Status (Admin)
 
@@ -766,6 +834,6 @@ app.put("/api/orders/:orderId/status", verifyAdmin, (req, res) => {
 // Start Server
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server running on port ${PORT}`);
 });

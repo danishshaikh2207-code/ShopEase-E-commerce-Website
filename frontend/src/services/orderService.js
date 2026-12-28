@@ -1,16 +1,22 @@
 
 const API_URL = "http://localhost:5000";
 
-export const placeOrder = async (customer, cartItems, userId) => {
+export const placeOrder = async (customer, cartItems) => {
   try {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      throw new Error("Please login before placing an order.");
+    }
+
     const response = await fetch(`${API_URL}/api/orders`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
         ...customer,
-        userId,
         items: cartItems,
       }),
     });

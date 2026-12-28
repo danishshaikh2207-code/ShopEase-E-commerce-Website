@@ -27,7 +27,8 @@ function Login({ onLogin, onSwitchToSignup }) {
         throw new Error(data.message || "Login failed.");
       }
 
-      onLogin(data.user);
+      localStorage.setItem("token", data.token);
+onLogin(data.user);
     } catch (error) {
       setError(error.message || "Something went wrong.");
     } finally {

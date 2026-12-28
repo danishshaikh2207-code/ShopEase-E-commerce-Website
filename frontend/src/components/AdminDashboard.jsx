@@ -7,6 +7,7 @@ function AdminDashboard({ currentUser, onLogout }) {
     const [updatedStatus, setUpdatedStatus] = useState("");
 const [statusLoading, setStatusLoading] = useState(false);
 
+
 const handleUpdateStatus = async () => {
   if (!updatedStatus || !selectedOrder) {
     alert("Please select an order status.");
@@ -22,6 +23,7 @@ const handleUpdateStatus = async () => {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
         },
         body: JSON.stringify({
           status: updatedStatus,
@@ -92,8 +94,8 @@ useEffect(() => {
         "http://localhost:5000/api/admin/stats",
         {
           headers: {
-            "user-id": currentUser.id,
-          },
+  Authorization: `Bearer ${localStorage.getItem("token")}`,
+}
         }
       );
 
@@ -123,16 +125,14 @@ const fetchProducts = async () => {
     setProductsLoading(true);
     setProductsError("");
 
-    
-const response = await fetch(
-  "http://localhost:5000/api/admin/stats",
-  {
-    headers: {
-      "user-id": currentUser.id,
-    },
-  }
-);
-
+    const response = await fetch(
+      "http://localhost:5000/api/products",
+      {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Failed to fetch products");
@@ -140,7 +140,8 @@ const response = await fetch(
 
     const data = await response.json();
 
-    setProducts(data);
+    setProducts(Array.isArray(data) ? data : data.products || []);
+
   } catch (error) {
     console.error("Products Error:", error);
     setProductsError("Unable to load products.");
@@ -162,28 +163,28 @@ const handleUpdateProduct = async (e) => {
   e.preventDefault();
 
   try {
-    const response = await fetch(
-      `http://localhost:5000/api/products/${editingProduct.id}`,
-      {
-        method: "PUT",
-        headers: {
-  "Content-Type": "application/json",
-  "user-id": currentUser.id,
-},
-        body: JSON.stringify(editingProduct),
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Product update failed.");
+  const response = await fetch(
+    `http://localhost:5000/api/products/${editingProduct.id}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+      body: JSON.stringify(editingProduct),
     }
+  );
 
-    alert("Product updated successfully!");
+  const data = await response.json();
 
-    setEditingProduct(null);
-    fetchProducts();
+  if (!response.ok) {
+    throw new Error(data.message || "Product update failed.");
+  }
+
+  alert("Product updated successfully!");
+
+  setEditingProduct(null);
+  fetchProducts();
   } catch (error) {
     console.error("Update Error:", error);
     alert(error.message);
@@ -196,13 +197,13 @@ const handleAddProduct = async (e) => {
     const response = await fetch(
       "http://localhost:5000/api/products",
       {
-        method: "POST",
-       headers: {
-  "Content-Type": "application/json",
-  "user-id": currentUser.id,
-},
-        body: JSON.stringify(newProduct),
-      }
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
+  },
+  body: JSON.stringify(newProduct),
+}
     );
 
     const data = await response.json();
@@ -244,8 +245,8 @@ const handleDeleteProduct = async (productId) => {
       {
         method: "DELETE",
         headers: {
-          "user-id": currentUser.id,
-        },
+  Authorization: `Bearer ${localStorage.getItem("token")}`,
+}
       }
     );
 
@@ -274,8 +275,8 @@ const fetchAdminOrders = async () => {
   "http://localhost:5000/api/orders",
   {
     headers: {
-      "user-id": String(currentUser.id),
-    },
+  Authorization: `Bearer ${localStorage.getItem("token")}`,
+},
   }
 );
 
@@ -300,9 +301,10 @@ const handleUpdateOrderStatus = async (orderId, status) => {
       `http://localhost:5000/api/orders/${orderId}/status`,
       {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
+       headers: {
+  "Content-Type": "application/json",
+  Authorization: `Bearer ${localStorage.getItem("token")}`,
+},
         body: JSON.stringify({ status }),
       }
     );
@@ -594,7 +596,8 @@ const growthLabel =
               </td>
               <td>
   <span className={`order-status-badge ${(order.status || "Pending").toLowerCase().replace(/\s+/g, "-")}`}>
-    {order.status || "Pending"}
+  <span className="status-dot"></span>
+  {order.status || "Pending"}
   </span>
 </td>
               <td>

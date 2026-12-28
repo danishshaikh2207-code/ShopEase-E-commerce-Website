@@ -13,17 +13,26 @@ function MyOrders({ userId, onBack }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        const response = await fetch(
-          `http://localhost:5000/api/my-orders/${userId}`
-        );
+  const fetchOrders = async () => {
+    try {
+      const token = localStorage.getItem("token");
 
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error("Unable to fetch orders.");
+      const response = await fetch(
+        `http://localhost:5000/api/my-orders/${userId}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to fetch orders.");
+      }
 
         // Group products according to their order ID
         const groupedOrders = Object.values(
