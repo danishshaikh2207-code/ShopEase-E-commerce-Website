@@ -1,40 +1,44 @@
 
 import { useEffect, useState } from "react";
 import "./MyOrders.css";
+
+const API_URL =
+  "https://shopease-e-commerce-website-production-675012ed.up.railway.app";
+
 const trackingSteps = [
   "Order Placed",
   "Processing",
   "Shipped",
   "Delivered",
 ];
+
 function MyOrders({ userId, onBack }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-  const fetchOrders = async () => {
-    try {
-      const token = localStorage.getItem("token");
+    const fetchOrders = async () => {
+      try {
+        const token = localStorage.getItem("token");
 
-      const response = await fetch(
-        `http://localhost:5000/api/my-orders/${userId}`,
-        {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+        const response = await fetch(
+          `${API_URL}/api/my-orders/${userId}`,
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to fetch orders.");
         }
-      );
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to fetch orders.");
-      }
-
-        // Group products according to their order ID
         const groupedOrders = Object.values(
           data.reduce((acc, item) => {
             const orderId = item.order_id;
@@ -47,9 +51,9 @@ function MyOrders({ userId, onBack }) {
                 subtotal: item.subtotal,
                 shipping: item.shipping,
                 grand_total: item.grand_total,
-order_date: item.order_date,
-status: item.status,
-items: [],
+                order_date: item.order_date,
+                status: item.status,
+                items: [],
               };
             }
 
@@ -111,42 +115,53 @@ items: [],
               Date:{" "}
               {new Date(order.order_date).toLocaleDateString("en-IN")}
             </p>
-<div className="order-status">
-  <strong>Order Status:</strong>
 
-  <span className={`status-badge ${order.status?.toLowerCase().replaceAll(" ", "-")}`}>
-    {order.status || "Order Placed"}
-  </span>
-</div>
-{order.status === "Cancelled" ? (
-  <div className="tracking-cancelled">
-    <h4>Order Cancelled</h4>
-    <p>This order has been cancelled.</p>
-  </div>
-) : (
-  <div className="tracking-timeline">
-    {trackingSteps.map((step, index) => {
-      const currentIndex = trackingSteps.indexOf(
-        order.status || "Order Placed"
-      );
+            <div className="order-status">
+              <strong>Order Status:</strong>
 
-      return (
-        <div
-          className={`tracking-step ${
-  index <= currentIndex ? "completed" : ""
-} ${index < currentIndex ? "connector-completed" : ""}`}
-          key={step}
-        >
-          <div className="tracking-circle">
-            {index <= currentIndex ? "✓" : index + 1}
-          </div>
+              <span
+                className={`status-badge ${order.status
+                  ?.toLowerCase()
+                  .replaceAll(" ", "-")}`}
+              >
+                {order.status || "Order Placed"}
+              </span>
+            </div>
 
-          <span>{step}</span>
-        </div>
-      );
-    })}
-  </div>
-)}
+            {order.status === "Cancelled" ? (
+              <div className="tracking-cancelled">
+                <h4>Order Cancelled</h4>
+                <p>This order has been cancelled.</p>
+              </div>
+            ) : (
+              <div className="tracking-timeline">
+                {trackingSteps.map((step, index) => {
+                  const currentIndex = trackingSteps.indexOf(
+                    order.status || "Order Placed"
+                  );
+
+                  return (
+                    <div
+                      className={`tracking-step ${
+                        index <= currentIndex ? "completed" : ""
+                      } ${
+                        index < currentIndex
+                          ? "connector-completed"
+                          : ""
+                      }`}
+                      key={step}
+                    >
+                      <div className="tracking-circle">
+                        {index <= currentIndex ? "✓" : index + 1}
+                      </div>
+
+                      <span>{step}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <h4>Ordered Products</h4>
 
             <div className="ordered-products">
@@ -182,7 +197,6 @@ items: [],
             <hr />
 
             <p>Subtotal: ₹{order.subtotal}</p>
-
             <p>Shipping: ₹{order.shipping}</p>
 
             <h3>Total: ₹{order.grand_total}</h3>

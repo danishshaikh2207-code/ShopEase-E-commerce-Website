@@ -1,5 +1,5 @@
 
-const API_URL = "http://localhost:5000/api/products";
+const API_URL = "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/products";
 
 export const getProducts = async () => {
   const response = await fetch(API_URL);

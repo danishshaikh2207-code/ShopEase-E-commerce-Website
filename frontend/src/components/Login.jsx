@@ -1,6 +1,7 @@
 
 import { useState } from "react";
 import "./Auth.css";
+
 function Login({ onLogin, onSwitchToSignup }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -13,13 +14,16 @@ function Login({ onLogin, onSwitchToSignup }) {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      });
+      const response = await fetch(
+        "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, password }),
+        }
+      );
 
       const data = await response.json();
 
@@ -28,7 +32,7 @@ function Login({ onLogin, onSwitchToSignup }) {
       }
 
       localStorage.setItem("token", data.token);
-onLogin(data.user);
+      onLogin(data.user);
     } catch (error) {
       setError(error.message || "Something went wrong.");
     } finally {

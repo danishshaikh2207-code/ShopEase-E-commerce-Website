@@ -1,6 +1,7 @@
 
 import { useState } from "react";
 import "./Auth.css";
+
 function Signup({ onSignup, onSwitchToLogin }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -15,18 +16,21 @@ function Signup({ onSignup, onSwitchToLogin }) {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name,
-          email,
-          mobile,
-          password,
-        }),
-      });
+      const response = await fetch(
+        "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/register",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            email,
+            mobile,
+            password,
+          }),
+        }
+      );
 
       const data = await response.json();
 

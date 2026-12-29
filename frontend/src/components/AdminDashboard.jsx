@@ -18,7 +18,7 @@ const handleUpdateStatus = async () => {
     setStatusLoading(true);
 
     const response = await fetch(
-      `http://localhost:5000/api/orders/${selectedOrder}/status`,
+      `https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/orders/${selectedOrder}/status`,
       {
         method: "PUT",
         headers: {
@@ -91,7 +91,7 @@ useEffect(() => {
   const fetchStats = async () => {
     try {
       const response = await fetch(
-        "http://localhost:5000/api/admin/stats",
+        "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/admin/stats",
         {
           headers: {
   Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -126,7 +126,7 @@ const fetchProducts = async () => {
     setProductsError("");
 
     const response = await fetch(
-      "http://localhost:5000/api/products",
+      "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/products",
       {
         headers: {
           Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -164,7 +164,7 @@ const handleUpdateProduct = async (e) => {
 
   try {
   const response = await fetch(
-    `http://localhost:5000/api/products/${editingProduct.id}`,
+    `https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/products/${editingProduct.id}`,
     {
       method: "PUT",
       headers: {
@@ -195,7 +195,7 @@ const handleAddProduct = async (e) => {
 
   try {
     const response = await fetch(
-      "http://localhost:5000/api/products",
+      "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/products",
       {
   method: "POST",
   headers: {
@@ -241,7 +241,7 @@ const handleDeleteProduct = async (productId) => {
 
   try {
     const response = await fetch(
-      `http://localhost:5000/api/products/${productId}`,
+      `https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/products/${productId}`,
       {
         method: "DELETE",
         headers: {
@@ -272,7 +272,7 @@ const fetchAdminOrders = async () => {
 
   try {
    const response = await fetch(
-  "http://localhost:5000/api/orders",
+  "https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/orders",
   {
     headers: {
   Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -298,7 +298,7 @@ const fetchAdminOrders = async () => {
 const handleUpdateOrderStatus = async (orderId, status) => {
   try {
     const response = await fetch(
-      `http://localhost:5000/api/orders/${orderId}/status`,
+      `https://shopease-e-commerce-website-production-675012ed.up.railway.app/api/orders/${orderId}/status`,
       {
         method: "PUT",
        headers: {

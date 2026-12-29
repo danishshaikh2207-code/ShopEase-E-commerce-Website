@@ -1,5 +1,5 @@
 
-const API_URL = "http://localhost:5000";
+const API_URL = "https://shopease-e-commerce-website-production-675012ed.up.railway.app";
 
 export const placeOrder = async (customer, cartItems) => {
   try {
