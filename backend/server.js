@@ -78,22 +78,31 @@ const verifyAdmin = (req, res, next) => {
     });
   }
 };
-// MySQL Connection
-const db = mysql.createConnection({
+
+// MySQL Connection Pool
+const db = mysql.createPool({
   host: process.env.MYSQLHOST,
   user: process.env.MYSQLUSER,
   password: process.env.MYSQLPASSWORD,
   database: process.env.MYSQLDATABASE || process.env.MYSQL_DATABASE,
-  port: process.env.MYSQLPORT || 3306,
+  port: Number(process.env.MYSQLPORT || 3306),
+
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0
 });
 
-db.connect((err) => {
+// Test MySQL connection
+db.getConnection((err, connection) => {
   if (err) {
     console.error("MySQL Connection Failed:", err.message);
     return;
   }
 
   console.log("MySQL Database Connected Successfully!");
+  connection.release();
 });
 
 // Test Route
@@ -535,6 +544,7 @@ res.status(200).json({
 });
 
 // Existing Orders API
+
 app.post("/api/orders", verifyToken, (req, res) => {
   const {
     name,
@@ -544,31 +554,27 @@ app.post("/api/orders", verifyToken, (req, res) => {
     city,
     state,
     pincode,
-        items,
+    items,
   } = req.body;
 
-const userId = req.user.id;
+  const userId = req.user.id;
 
-console.log("Backend verified User ID:", userId);
+  console.log("Backend verified User ID:", userId);
 
-  if (!name || !mobile || !email || !address ||
-      !city || !state || !pincode ||
-      !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({
-      message: "Please provide valid order details.",
-    });
-  }
-
-  if (!name || !mobile || !email || !address ||
-      !city || !state || !pincode ||
-      !Array.isArray(items) || items.length === 0) {
+  // Validate order details
+  if (
+    !name || !mobile || !email || !address ||
+    !city || !state || !pincode ||
+    !Array.isArray(items) || items.length === 0
+  ) {
     return res.status(400).json({
       message: "Please provide valid order details.",
     });
   }
 
   const subtotal = items.reduce(
-    (total, item) => total + Number(item.price) * Number(item.quantity),
+    (total, item) =>
+      total + Number(item.price) * Number(item.quantity),
     0
   );
 
@@ -576,85 +582,97 @@ console.log("Backend verified User ID:", userId);
   const grandTotal = subtotal + shipping;
 
   const orderQuery = `
-  INSERT INTO orders
-  (user_id, customer_name, mobile, email, address, city, state,
-   pincode, subtotal, shipping, grand_total)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`;
+    INSERT INTO orders
+    (user_id, customer_name, mobile, email, address, city, state,
+     pincode, subtotal, shipping, grand_total)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
 
-  db.beginTransaction((err) => {
+  // Get dedicated database connection
+  db.getConnection((err, connection) => {
     if (err) {
-      return res.status(500).json({ message: "Transaction failed." });
+      console.error("Order DB Connection Error:", err.message);
+      return res.status(500).json({
+        message: "Database connection failed."
+      });
     }
 
-    db.query(
-      orderQuery,
-      [
-  userId,
-  name,
-  mobile,
-  email,
-  address,
-  city,
-  state,
-  pincode,
-  subtotal,
-  shipping,
-  grandTotal
-],
-      (err, result) => {
-        if (err) {
-          return db.rollback(() => {
-            res.status(500).json({ message: "Order creation failed." });
-          });
-        }
+    connection.beginTransaction((err) => {
+      if (err) {
+        connection.release();
+        return res.status(500).json({
+          message: "Transaction failed."
+        });
+      }
 
-        const orderId = result.insertId;
-
-        const itemValues = items.map((item) => [
-          orderId,
-          item.id,
-          item.name,
-          item.price,
-          item.quantity,
-          Number(item.price) * Number(item.quantity),
-        ]);
-
-        db.query(
-          `INSERT INTO order_items
-          (order_id, product_id, product_name, price, quantity, total)
-          VALUES ?`,
-          [itemValues],
-          (err) => {
-            if (err) {
-              return db.rollback(() => {
-                res.status(500).json({
-                  message: "Order items could not be saved.",
-                });
+      connection.query(
+        orderQuery,
+        [
+          userId, name, mobile, email, address,
+          city, state, pincode, subtotal, shipping, grandTotal
+        ],
+        (err, result) => {
+          if (err) {
+            return connection.rollback(() => {
+              connection.release();
+              res.status(500).json({
+                message: "Order creation failed."
               });
-            }
+            });
+          }
 
-            db.commit((err) => {
+          const orderId = result.insertId;
+
+          const itemValues = items.map((item) => [
+            orderId,
+            item.id,
+            item.name,
+            item.price,
+            item.quantity,
+            Number(item.price) * Number(item.quantity)
+          ]);
+
+          connection.query(
+            `INSERT INTO order_items
+            (order_id, product_id, product_name, price, quantity, total)
+            VALUES ?`,
+            [itemValues],
+            (err) => {
               if (err) {
-                return db.rollback(() => {
+                return connection.rollback(() => {
+                  connection.release();
                   res.status(500).json({
-                    message: "Order could not be completed.",
+                    message: "Order items could not be saved."
                   });
                 });
               }
 
-              res.status(201).json({
-                message: "Order placed successfully!",
-                orderId,
-                grandTotal,
+              connection.commit((err) => {
+                if (err) {
+                  return connection.rollback(() => {
+                    connection.release();
+                    res.status(500).json({
+                      message: "Order could not be completed."
+                    });
+                  });
+                }
+
+                connection.release();
+
+                res.status(201).json({
+                  message: "Order placed successfully!",
+                  orderId,
+                  grandTotal
+                });
               });
-            });
-          }
-        );
-      }
-    );
+            }
+          );
+        }
+      );
+    });
   });
 });
+
 
 // Get Orders of Logged-in User
 
